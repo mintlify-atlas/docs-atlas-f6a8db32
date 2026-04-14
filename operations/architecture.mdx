@@ -1,0 +1,154 @@
+---
+title: "Vinto Music Bot architecture overview"
+description: "Understand Vinto's runtime layers: gateway, REST client, command router, session manager, music player, voice connection, storage, and monitoring."
+---
+
+Vinto is built for the Fluxer platform. Its runtime is a single Node.js process composed of eight clearly separated layers — from gateway event ingestion through playback resolution to Prometheus metrics export. Understanding these layers helps you reason about failure modes, tune configuration, and extend the bot with confidence.
+
+## Runtime layers
+
+| Layer | Source files | Responsibility |
+|---|---|---|
+| **Bootstrap** | `src/index.ts`, `src/app/bootstrap.ts` | Process entrypoint. Loads and validates config, wires all dependencies, registers graceful shutdown handlers, starts presence rotation. |
+| **Gateway** | `src/gateway.ts` | WebSocket lifecycle: connection, heartbeat, reconnect with exponential backoff, session resume, presence updates, voice state dispatch. |
+| **REST** | `src/rest.ts` | Authenticated Fluxer REST client with per-route and global rate-limit handling, configurable retry logic, and request timeouts. |
+| **Commands and sessions** | `src/bot/` | Command router, command registry, session manager, permission checks, guild config store, state stores, and domain services. |
+| **Player** | `src/player/` | Queue model, resolver pipeline, ffmpeg/yt-dlp processing, playback control, and provider-specific source logic. |
+| **Voice** | `src/voice/` | LiveKit-based PCM publishing via `VoiceConnection.ts`. |
+| **Storage** | `src/storage/` | MongoDB connectivity, background health pings, and collection-level index management. |
+| **Monitoring** | `src/monitoring/` | HTTP server for `/healthz`, `/readyz`, and Prometheus `/metrics`; optional Sentry integration; memory telemetry. |
+
+## Startup flow
+
+<Steps>
+  <Step title="Load and validate config">
+    `loadConfig()` reads all environment variables and validates required values. The process exits immediately if required variables are missing or invalid.
+  </Step>
+  <Step title="Configure DNS result ordering">
+    DNS result ordering is set (typically `ipv4first`) to avoid resolution inconsistencies on dual-stack hosts.
+  </Step>
+  <Step title="Bootstrap media auth">
+    Media auth bootstrap runs for `play-dl` provider support — this initialises authentication state needed for certain streaming providers before any playback occurs.
+  </Step>
+  <Step title="Initialise Sentry">
+    The optional Sentry integration starts here, before any other subsystem, so that startup errors are captured in your error reporting pipeline.
+  </Step>
+  <Step title="Connect to MongoDB">
+    MongoDB connects and background health ping checks begin. The guild config store and music library store initialise their collection indexes.
+  </Step>
+  <Step title="Resolve the gateway URL">
+    The bot resolves the Fluxer Gateway URL, either from `GATEWAY_URL` in config or via REST discovery from `AUTO_GATEWAY_URL=1`.
+  </Step>
+  <Step title="Verify REST connectivity">
+    REST connectivity is verified against the Fluxer API unless `GATEWAY_ONLY_MODE=1` is set. The check retries up to `API_CHECK_RETRIES` times with `API_CHECK_DELAY_MS` between attempts.
+  </Step>
+  <Step title="Start all runtime subsystems">
+    Gateway, session manager, monitoring server, command router, and presence rotation are started in order. The bot is now live.
+  </Step>
+</Steps>
+
+## Command flow
+
+<Steps>
+  <Step title="Gateway emits MESSAGE_CREATE">
+    An incoming message event arrives over the WebSocket connection from the Fluxer Gateway.
+  </Step>
+  <Step title="CommandRouter parses the message">
+    `CommandRouter` strips the guild prefix and extracts the command name and arguments.
+  </Step>
+  <Step title="Preconditions are checked">
+    Rate limits, permission checks, guild context validation, and command-specific preconditions are evaluated. The command is rejected with an appropriate message if any check fails.
+  </Step>
+  <Step title="SessionManager resolves or creates a session">
+    The command resolves an existing voice-channel session or creates a new one through `SessionManager`. Each session owns one `VoiceConnection` and one `MusicPlayer`.
+  </Step>
+  <Step title="MusicPlayer resolves tracks and mutates queue state">
+    `MusicPlayer` runs the resolver pipeline for the requested query or URL, updates the queue, and initiates or updates playback.
+  </Step>
+  <Step title="VoiceConnection publishes PCM frames">
+    `VoiceConnection` encodes and publishes PCM audio frames into the platform voice session via the LiveKit publisher.
+  </Step>
+  <Step title="Persistent writes via MongoDB-backed stores">
+    Where the command requires persistence — history, playlists, favorites, session snapshots — the relevant store writes through to MongoDB.
+  </Step>
+</Steps>
+
+## Playback resolution strategy
+
+Resolution is intentionally layered so that the bot can handle plain text queries, well-known provider URLs, and arbitrary URLs with a consistent fallback chain.
+
+### Plain text queries
+
+1. **Deezer search first** — when `DEEZER_ARL` is configured and `ENABLE_DEEZER_IMPORT=1`, Deezer is the primary search provider for text queries.
+2. **YouTube fallback** — when Deezer is not configured or returns no results, YouTube search is used (requires `ENABLE_YT_SEARCH=1`).
+
+### Known provider URLs
+
+Vinto resolves URLs from the following providers directly:
+
+- YouTube (video and playlist)
+- SoundCloud (track and playlist)
+- Spotify (track, album, playlist, artist) — metadata only, mirrored to Deezer or YouTube for playback
+- Apple Music (song, album, artist) — metadata only
+- Amazon Music (song, album) — metadata only
+- Deezer (track, album, playlist)
+- Tidal (track, album, playlist, mix) — metadata only
+- Bandcamp (track, album) — metadata only
+- Audiomack (song)
+- Mixcloud (cloudcast, playlist-style)
+- JioSaavn (song, collection-style)
+- Audius
+- Direct radio stream URLs and lightweight playlist formats (`m3u`, `pls`)
+
+<Note>
+Spotify, Apple Music, Amazon Music, Tidal, Bandcamp, Audiomack, Mixcloud, and JioSaavn act as metadata resolvers only. Actual playback is mirrored to Deezer first when `DEEZER_ARL` is available, otherwise to YouTube.
+</Note>
+
+### Generic URL fallback
+
+For URLs that do not match a known provider pattern, Vinto attempts provider-specific metadata lookup where possible, then falls back to a best-effort search path.
+
+### Playback path notes
+
+- **YouTube**: uses `ffmpeg` plus `yt-dlp` with multiple client strategies (`ios`, `android`, `web`), then `play-dl` as a final fallback. Set `ENABLE_YOUTUBE_PREFETCHED_PLAYBACK=1` to prefetch the next direct media URL before the playback call path.
+- **SoundCloud and Audius**: direct API-backed playback paths.
+- **Deezer**: direct media URL resolution when `DEEZER_ARL` is available; format preference configurable via `DEEZER_TRACK_FORMATS`.
+- **Radio streams**: treated as live sources and are not seekable.
+
+## Session and voice lifecycle
+
+`SessionManager` owns one playback session per voice channel. A single guild can therefore have multiple concurrent playback sessions running in different voice channels simultaneously.
+
+Each session contains:
+
+- a `VoiceConnection` (LiveKit-based PCM publisher)
+- a `MusicPlayer` (queue, resolver pipeline, playback control)
+- effective guild settings plus voice-channel profile overrides
+- vote-skip state (resets per track)
+- idle timeout state
+- optional playback diagnostics state
+
+**Key lifecycle behaviors:**
+
+- Idle sessions are destroyed after `SESSION_IDLE_MS` unless the voice-channel session has 24/7 mode enabled.
+- 24/7 mode is voice-channel-scoped, not guild-wide. It is stored in `guild_features.voiceProfiles[channelId].stayInVoiceEnabled`.
+- Active non-24/7 sessions still write restart-recovery state to MongoDB, so playback can be restored after a bot restart.
+- Active sessions flush progress snapshots periodically while audio is running (`SESSION_SNAPSHOT_FLUSH_INTERVAL_MS`), so restart recovery resumes closer to the current playback position rather than the last command boundary.
+- Queue-end behavior can still disconnect after idle timeout even if listeners remain, unless 24/7 is enabled for that voice channel.
+
+## MongoDB collections
+
+| Collection | Contents |
+|---|---|
+| `guild_configs` | Guild prefix, dedupe setting, legacy 24/7 default, vote-skip settings, DJ roles, music log channel. Cached in memory with a TTL to reduce reads for hot guilds. |
+| `guild_playlists` | Saved guild playlists. |
+| `user_favorites` | Per-user favorited tracks. |
+| `guild_history` | Recent played-track history per guild. |
+| `guild_features` | Queue templates, queue guard config, voice profiles (per-channel 24/7 bindings), webhook URL, recap channel, persistent 24/7 bindings, restart-recovery bindings. |
+| `guild_session_snapshots` | Compact per-session playback snapshots used for 24/7 resume and restart recovery. |
+| `user_profiles` | Lightweight taste memory and guild-level reputation stats. |
+| `guild_recaps` | Recap send-state metadata. |
+
+<Note>
+Restart recovery is intentionally separate from 24/7 mode. Non-24/7 sessions are restored only when they were active at the time of shutdown, not unconditionally on every restart.
+</Note>

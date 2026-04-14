@@ -1,0 +1,129 @@
+---
+title: "Deploy Vinto with Docker Compose"
+description: "Run Vinto Music Bot in a container using Docker Compose with a bundled MongoDB service. Includes health check, restart policy, and env configuration guidance."
+---
+
+Docker Compose is the fastest way to get Vinto Music Bot running on any Linux host. The included `docker-compose.yml` starts two services — the bot and a MongoDB 7 instance — with health checks, structured log rotation, and a `restart: unless-stopped` policy so the bot recovers automatically after failures.
+
+## Prerequisites
+
+- Docker Engine 24+ and the Compose plugin (`docker compose`)
+- A valid Fluxer bot token
+- Outbound internet access for the container to reach `api.fluxer.app` and `gateway.fluxer.app`
+
+## Deployment steps
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/invaliduser231/vinto-music.git
+    cd vinto-music
+    ```
+  </Step>
+
+  <Step title="Copy the env template">
+    ```bash
+    cp .env.example .env
+    ```
+
+    On Windows PowerShell:
+
+    ```powershell
+    Copy-Item .env.example .env
+    ```
+  </Step>
+
+  <Step title="Set your bot token">
+    Open `.env` and set `BOT_TOKEN` to your Fluxer bot token. This is the only value you must provide for a default deployment:
+
+    ```env
+    BOT_TOKEN=your_fluxer_bot_token_here
+    ```
+
+    Leave `MONGODB_URI` unset (or remove it from `.env`) so the bot connects to the bundled `mongo` service defined in `docker-compose.yml`.
+  </Step>
+
+  <Step title="Start the services">
+    ```bash
+    docker compose up -d
+    ```
+
+    Docker builds the bot image on first run. Subsequent starts reuse the cached image unless you rebuild with `--build`.
+  </Step>
+
+  <Step title="Verify the deployment">
+    Check that both containers are running:
+
+    ```bash
+    docker compose ps
+    ```
+
+    Confirm the bot is healthy by querying the readiness endpoint:
+
+    ```bash
+    curl http://localhost:9091/readyz
+    ```
+
+    A `200 OK` response means the bot has connected to the gateway and is ready to accept commands. You can also visit `/healthz` for a liveness check and `/metrics` for Prometheus-format telemetry.
+  </Step>
+</Steps>
+
+## Key environment variables
+
+The table below covers the variables most relevant to a Docker deployment. The full reference is in `.env.example`.
+
+| Variable | Docker default | Notes |
+|---|---|---|
+| `BOT_TOKEN` | _(none)_ | **Required.** Your Fluxer bot token. |
+| `MONGODB_URI` | `mongodb://mongo:27017` | Leave unset to use the bundled `mongo` service. Set this only if you supply an external MongoDB instance. |
+| `MONITORING_PORT` | `9091` | Port for `/healthz`, `/readyz`, and `/metrics`. Exposed on the host by default. |
+| `UNHEALTHY_EXIT_ENABLED` | `1` | Must remain `1` for the restart policy to function. See warning below. |
+| `UNHEALTHY_EXIT_AFTER_MS` | `180000` | How long (in ms) the bot stays unhealthy before exiting. Tune if you need a longer grace period. |
+| `MEMORY_RSS_EXIT_MB` | `1536` | Exit the process if RSS exceeds this value in MB. Helps reclaim memory on long-running hosts. Set to `0` to disable. |
+| `FFMPEG_BIN` | `/usr/bin/ffmpeg` | Pre-set in `docker-compose.yml`. No action needed. |
+| `YTDLP_BIN` | `/usr/local/bin/yt-dlp` | Pre-set in `docker-compose.yml`. No action needed. |
+
+<Note>
+  `ffmpeg` and `yt-dlp` are installed directly into the image during the Docker build stage. You do not need to install them on the host or set `FFMPEG_BIN` / `YTDLP_BIN` manually when using Docker Compose.
+</Note>
+
+## Cookies for YouTube bot-check mitigation
+
+If YouTube returns bot-check errors, mount a Netscape-format cookies file into the container. The Compose file already defines the mount point:
+
+```yaml
+volumes:
+  - /vinto/cookies.txt:/app/cookies.txt:ro
+```
+
+Place your exported cookies at `/vinto/cookies.txt` on the host. The `YTDLP_COOKIES_FILE` variable is pre-set to `/app/cookies.txt` inside the container.
+
+## Health check and restart policy
+
+The `app` service runs a health check every 30 seconds against `http://127.0.0.1:9091/readyz`. After 5 consecutive failures (with a 40-second start period), Docker marks the container as `unhealthy`.
+
+<Warning>
+  Docker's `restart: unless-stopped` policy restarts a container only when the process exits — it does **not** restart a container simply because the health check is failing. If `UNHEALTHY_EXIT_ENABLED` is `0` or unset, a stuck container will remain `unhealthy` indefinitely without restarting. Keep `UNHEALTHY_EXIT_ENABLED=1` (the default) so that prolonged health check failures cause the process to exit with code `1`, which triggers the restart policy.
+</Warning>
+
+## Viewing logs
+
+```bash
+# Tail the bot logs
+docker compose logs -f app
+
+# Tail MongoDB logs
+docker compose logs -f mongo
+```
+
+Log files are rotated automatically: the bot writes up to 5 files of 50 MB each, and MongoDB writes up to 3 files of 25 MB each.
+
+## Stopping and removing services
+
+```bash
+# Stop containers, preserve data volume
+docker compose down
+
+# Stop containers and remove the MongoDB data volume
+docker compose down -v
+```

@@ -1,0 +1,134 @@
+---
+title: "Self-hosting Vinto on Fluxer"
+description: "Run Vinto on your own infrastructure with a Fluxer bot token and MongoDB. Choose a minimal, Spotify-enabled, or Deezer-first configuration to match your needs."
+---
+
+Vinto is designed to be self-hosted for [Fluxer](https://fluxer.app). It communicates with the Fluxer REST API and Fluxer Gateway using official endpoints that are already set as defaults — most operators only need to supply a bot token and a MongoDB connection string to get started. Everything else is optional.
+
+## Requirements
+
+| Requirement | Notes |
+| --- | --- |
+| Node.js | `>= 24` |
+| MongoDB | Local or managed (e.g., MongoDB Atlas) |
+| `ffmpeg` | On `PATH` or set via `FFMPEG_BIN` |
+| `yt-dlp` | Strongly recommended for YouTube playback |
+
+<Note>
+  `yt-dlp` is not strictly required but is strongly recommended. Without it, YouTube resolution falls back to `play-dl` only, which is less robust and more likely to break under YouTube bot-checks.
+</Note>
+
+## Default Fluxer endpoints
+
+Vinto ships with the official Fluxer services configured as defaults. You do not need to set these unless you are pointing at a different Fluxer environment:
+
+| Variable | Default |
+| --- | --- |
+| `API_BASE` | `https://api.fluxer.app/v1` |
+| `GATEWAY_URL` | `wss://gateway.fluxer.app` |
+
+<Warning>
+  Setting `GATEWAY_ONLY_MODE=1` only skips the startup REST health check and gateway discovery probe. During normal Fluxer operation, the bot still makes runtime calls to the Fluxer REST API. Commands will fail if the REST API is unreachable at runtime, regardless of this setting.
+</Warning>
+
+## Recommended setup configurations
+
+Choose the configuration that matches your use case. You can always add more credentials later without changing anything else.
+
+<Tabs>
+  <Tab title="Minimal setup">
+    The minimal setup supports YouTube, SoundCloud, Audius, radio streams, and keyless metadata imports from Bandcamp, Audiomack, Mixcloud, and JioSaavn. No provider credentials are needed beyond a bot token and MongoDB.
+
+    Set only these two required variables:
+
+    ```env
+    BOT_TOKEN=your_fluxer_bot_token
+    MONGODB_URI=mongodb://127.0.0.1:27017
+    ```
+
+    Make sure the following feature flags remain at their defaults (they are on by default):
+
+    ```env
+    ENABLE_YT_SEARCH=1
+    ENABLE_YT_PLAYBACK=1
+    ```
+
+    Leave `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REFRESH_TOKEN`, and `DEEZER_ARL` empty or unset.
+
+    Install `ffmpeg` and `yt-dlp` on the host. With `yt-dlp` present, YouTube uses hardened resolution with multiple client strategies and a `play-dl` fallback.
+  </Tab>
+  <Tab title="Spotify import setup">
+    Add this configuration when you want users to be able to paste Spotify track, album, playlist, or artist URLs.
+
+    Spotify support is metadata-only — Vinto resolves track metadata from Spotify's API, then mirrors audio playback to Deezer (when `DEEZER_ARL` is configured) or YouTube.
+
+    You need all three values together; partial configuration will not activate Spotify import:
+
+    ```env
+    SPOTIFY_CLIENT_ID=your_spotify_client_id
+    SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
+    SPOTIFY_REFRESH_TOKEN=your_spotify_refresh_token
+    ```
+
+    Optionally set a market for regional availability:
+
+    ```env
+    SPOTIFY_MARKET=US
+    ```
+
+    Use `pnpm spotify:token` to run the interactive helper that guides you through obtaining a refresh token from your Spotify application.
+
+    <Tip>
+      If `DEEZER_ARL` is also set, Spotify imports will prefer Deezer for audio mirroring. Without `DEEZER_ARL`, they fall back to YouTube.
+    </Tip>
+  </Tab>
+  <Tab title="Deezer-first setup">
+    Add this configuration when you want Deezer-first text search and the best direct Deezer audio path. With `DEEZER_ARL` set, plain text `play` queries prefer Deezer before falling back to YouTube.
+
+    ```env
+    DEEZER_ARL=your_deezer_arl_cookie
+    ```
+
+    Make sure Deezer import is enabled (it is on by default):
+
+    ```env
+    ENABLE_DEEZER_IMPORT=1
+    ```
+
+    Optionally configure Deezer format preference:
+
+    ```env
+    DEEZER_TRACK_FORMATS=MP3_128,MP3_64
+    ```
+
+    With `DEEZER_ARL` configured, Vinto can resolve direct Deezer media URLs for playback, and Spotify imports (when configured) will mirror to Deezer first.
+  </Tab>
+</Tabs>
+
+## Docker deployment
+
+Vinto ships with a production `Dockerfile` and a `docker-compose.yml` for straightforward containerized deployment. The container image installs `ffmpeg` and the standalone `yt-dlp` binary, so no separate installation is needed inside the container.
+
+The bundled `docker-compose.yml` includes a `mongo` service, so you can run both the bot and MongoDB with a single command. Leave `MONGODB_URI` unset (or let it default) to use the bundled container:
+
+```env
+# MONGODB_URI defaults to mongodb://mongo:27017 inside docker-compose
+BOT_TOKEN=your_fluxer_bot_token
+```
+
+If you use an external MongoDB instead:
+
+```env
+MONGODB_URI=mongodb://user:password@your-mongo-host:27017
+```
+
+The monitoring port (`9091` by default) is exposed for health checks and Prometheus scraping.
+
+<CardGroup cols={2}>
+  <Card title="Docker deployment" icon="docker" href="/deployment/docker">
+    Run Vinto with the bundled Dockerfile and docker-compose setup.
+  </Card>
+  <Card title="Coolify deployment" icon="cloud" href="/deployment/coolify">
+    Deploy to Coolify using the Docker Compose deployment type.
+  </Card>
+</CardGroup>

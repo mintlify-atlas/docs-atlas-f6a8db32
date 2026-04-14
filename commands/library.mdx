@@ -1,0 +1,105 @@
+---
+title: "Library and favorites commands for Vinto Music Bot"
+description: "Manage persistent guild playlists, personal favorites, and guild radio station presets with Vinto's library commands, backed by MongoDB storage."
+---
+
+Vinto persists music data in MongoDB so playlists, favorites, and radio presets survive restarts. Guild playlists are shared across all members, favorites are per-user, and station presets are per-guild. All library data is scoped to the guild where it was created.
+
+<AccordionGroup>
+
+  <Accordion title="Playlists — playlist">
+
+    **Usage:** `playlist <create|add|remove|show|list|delete|play> ...`
+
+    **Alias:** `pl`
+
+    Manage named, persistent track playlists stored per guild. Up to **100 playlists** per guild are supported, with up to **500 tracks** per playlist.
+
+    Write operations (`create`, `add`, `remove`, `delete`) require DJ role or Manage Server permission.
+
+    | Subcommand | Full syntax | Description |
+    |------------|-------------|-------------|
+    | `list` | `playlist list [page]` | List all guild playlists with track counts. |
+    | `create` | `playlist create <name>` | Create a new empty playlist with the given name. |
+    | `show` | `playlist show <name> [page]` | Display the tracks in a playlist, paginated. |
+    | `add` | `playlist add <name> <query\|url>` | Resolve a query or URL and append the results to a playlist. |
+    | `remove` | `playlist remove <name> <index>` | Remove a track by its position number from a playlist. |
+    | `delete` | `playlist delete <name>` | Permanently delete a playlist and all its tracks. |
+    | `play` | `playlist play <name>` | Queue all tracks in a playlist into the current voice session. |
+
+    **Example workflow:**
+
+    ```
+    !playlist create lo-fi study
+    !playlist add lo-fi study lofi hip hop radio
+    !playlist show lo-fi study
+    !playlist play lo-fi study
+    ```
+
+    <Note>
+    Tracks over the 500-track limit are silently dropped when adding. The bot will report how many tracks were added versus skipped.
+    </Note>
+
+  </Accordion>
+
+  <Accordion title="Favorites — fav, favs, ufav, favplay">
+
+    Favorites are stored per user (not per guild) with a limit of **500 tracks per user**.
+
+    | Command | Usage | Description |
+    |---------|-------|-------------|
+    | `fav` | `fav [query\|url]` | Save the currently playing track to your favorites. Pass an optional query or URL to favorite a specific track instead. Alias: `favorite`. |
+    | `favs` | `favs [page]` | List your saved favorites, paginated. Alias: `favorites`. |
+    | `ufav` | `ufav <index>` | Remove a favorite by its index number from `favs`. Alias: `unfav`. |
+    | `favplay` | `favplay <index>` | Queue one of your favorites by its index number. Alias: `fp`. |
+
+    **Example workflow:**
+
+    ```
+    !fav
+    !favs
+    !favplay 3
+    !ufav 3
+    ```
+
+    <Note>
+    `fav` without arguments favorites the currently playing track. If the bot is not playing anything, pass a query: `!fav daft punk get lucky`.
+    </Note>
+
+  </Accordion>
+
+  <Accordion title="Radio station presets — station">
+
+    **Usage:** `station <list|show|save|delete> ...`
+
+    **Alias:** `presetstation`
+
+    Manage guild-specific radio stream presets. These are separate from the built-in station list and appear alongside built-in stations in `radio` and `stations` output.
+
+    <Warning>
+    `save` and `delete` require the DJ role (if configured) or Manage Server permission. `list` and `show` are available to everyone.
+    </Warning>
+
+    | Subcommand | Full syntax | Description |
+    |------------|-------------|-------------|
+    | `list` | `station list [page]` | List all guild-saved radio presets. |
+    | `show` | `station show <name>` | Display the URL, tags, and description for a specific preset. |
+    | `save` | `station save <name> <url>` | Validate and save a live radio stream URL as a named guild preset. The URL is tested for playback before saving. |
+    | `delete` | `station delete <name>` | Remove a guild radio preset by name. |
+
+    **Example:**
+
+    ```
+    !station save Jazz FM https://stream.example.com/jazz
+    !station show Jazz FM
+    !radio Jazz FM
+    !station delete Jazz FM
+    ```
+
+    <Tip>
+    After saving a station, reference it by name or index with `radio`. Use `stations` to see the combined list of built-in and guild presets.
+    </Tip>
+
+  </Accordion>
+
+</AccordionGroup>

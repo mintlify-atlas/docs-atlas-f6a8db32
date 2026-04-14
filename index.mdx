@@ -1,97 +1,82 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Vinto Music Bot: self-hosted music bot for Fluxer"
+description: "Vinto is a production-grade, self-hosted music bot for Fluxer with resilient playback across YouTube, Spotify, Deezer, SoundCloud, and more."
 ---
 
-## Setting up
+Vinto Music Bot is a resilient, self-hosted music bot built for the [Fluxer](https://fluxer.app) platform. It supports playback from YouTube, SoundCloud, Deezer, Audius, and radio streams, with metadata-based mirroring from Spotify, Apple Music, Tidal, Bandcamp, and more. Persistent guild playlists, per-channel 24/7 mode, session snapshots, and built-in Prometheus metrics make it production-ready from the start.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get Vinto running in minutes with a bot token and MongoDB.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Self-Hosting Guide" icon="server" href="/self-hosting">
+    Everything you need to host Vinto on your own infrastructure.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Commands" icon="terminal" href="/commands/playback">
+    Full reference for all playback, library, and config commands.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Configuration" icon="sliders" href="/configuration/overview">
+    All environment variables and runtime options explained.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What Vinto does
 
-Everything you need to create world-class documentation.
+Vinto handles the full lifecycle of music playback in Fluxer voice channels — from queue management and source resolution to persistent user libraries and operational health checks.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={2}>
+  <Card title="Multi-source playback" icon="music">
+    YouTube, SoundCloud, Deezer, Audius, radio streams, and mirrored imports from Spotify, Apple Music, Tidal, Bandcamp, Audiomack, Mixcloud, and JioSaavn.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Per-channel sessions" icon="layer-group">
+    Independent playback sessions and queues per voice channel, with up to 5 concurrent sessions per guild.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Persistent library" icon="database">
+    Guild playlists, per-user favorites, play history, queue templates, and lightweight taste signals — all stored in MongoDB.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="24/7 mode" icon="clock">
+    Voice-channel-scoped 24/7 mode with automatic restart recovery and periodic session snapshots.
   </Card>
-</Columns>
+  <Card title="Production monitoring" icon="chart-line">
+    Built-in `/healthz`, `/readyz`, and Prometheus `/metrics` endpoints. Optional Sentry integration.
+  </Card>
+  <Card title="Resilient gateway" icon="shield-halved">
+    Reconnect logic, heartbeat watchdogs, REST retry with backoff, and graceful shutdown handling.
+  </Card>
+</CardGroup>
 
-## Need inspiration?
+## Get started
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install dependencies">
+    Enable pnpm via Corepack, then install project dependencies.
+
+    ```bash
+    corepack enable
+    pnpm install --frozen-lockfile
+    ```
+  </Step>
+  <Step title="Configure environment">
+    Copy the example env file and set your bot token and MongoDB URI.
+
+    ```bash
+    cp .env.example .env
+    ```
+
+    ```env
+    BOT_TOKEN=your_fluxer_bot_token
+    MONGODB_URI=mongodb://127.0.0.1:27017
+    ```
+  </Step>
+  <Step title="Start the bot">
+    ```bash
+    pnpm start
+    ```
+
+    Vinto connects to the Fluxer gateway and starts accepting commands in your guild.
+  </Step>
+</Steps>
+
+<Tip>
+  For a full walkthrough including optional provider credentials and deployment options, see the [Quickstart](/quickstart) guide.
+</Tip>

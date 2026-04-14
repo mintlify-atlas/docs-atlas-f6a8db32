@@ -1,0 +1,76 @@
+---
+title: "Monitoring Vinto with health and metrics endpoints"
+description: "Vinto exposes /healthz, /readyz, and Prometheus /metrics on port 9091. Configure Sentry for error reporting and tune unhealthy-exit thresholds."
+---
+
+Vinto's monitoring server is a lightweight HTTP process that starts alongside the bot. By default it binds to `0.0.0.0:9091` and exposes three endpoints you can wire into any standard health-check or metrics pipeline. The server is fully self-contained — no external agent is required — and can be disabled entirely by setting `MONITORING_ENABLED=0` if your environment provides its own observability layer.
+
+## Endpoints
+
+| Endpoint | Method | Response type | When to use it |
+|---|---|---|---|
+| `/healthz` | `GET` | `application/json` | Liveness probe. Returns `{"ok":true}` and HTTP 200 when the process is running, or HTTP 503 with `{"ok":false,...}` when the internal health state is bad. Use this to signal that the container process is alive. |
+| `/readyz` | `GET` | `application/json` | Readiness probe. Shares the same health state as `/healthz`. Use this in load balancers or orchestrators to gate traffic until the bot is fully initialised and connected. |
+| `/metrics` | `GET` | `text/plain` (Prometheus exposition format 0.0.4) | Prometheus scrape target. Exposes all registered counters and gauges with the `fluxer_bot_` prefix. Point your Prometheus job at this endpoint. |
+
+<Note>
+Both `/healthz` and `/readyz` return the same JSON payload and HTTP status code. They are separate paths so you can attach different probe semantics (liveness vs readiness) in Kubernetes or Coolify without changing the bot's internal logic.
+</Note>
+
+## Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `MONITORING_ENABLED` | `1` | Set to `0` to disable the monitoring server entirely. |
+| `MONITORING_HOST` | `0.0.0.0` | Interface the server binds to. See the warning below before exposing this externally. |
+| `MONITORING_PORT` | `9091` | TCP port the monitoring server listens on. Change this if 9091 conflicts with another service. |
+| `UNHEALTHY_EXIT_ENABLED` | `1` | When `1`, the process exits with code `1` after remaining unhealthy for longer than `UNHEALTHY_EXIT_AFTER_MS`. This lets `restart: unless-stopped` in Docker Compose actually restart the container. |
+| `UNHEALTHY_EXIT_AFTER_MS` | `180000` | How long (in milliseconds) the bot must stay unhealthy before it exits. Defaults to 3 minutes. |
+| `UNHEALTHY_CHECK_INTERVAL_MS` | `5000` | How often (in milliseconds) the unhealthy-exit watchdog polls the health state. |
+
+## Unhealthy-exit watchdog
+
+Docker does not restart a container just because its health check fails. The container process must exit for `restart: unless-stopped` to take effect. Vinto solves this with a built-in watchdog: if `/readyz` continues returning HTTP 503 for longer than `UNHEALTHY_EXIT_AFTER_MS`, the process calls `process.exit(1)`.
+
+Keep `UNHEALTHY_EXIT_ENABLED=1` in production. You can tune the threshold to give the bot enough time to recover from a transient gateway hiccup without triggering a premature restart:
+
+```env
+UNHEALTHY_EXIT_ENABLED=1
+UNHEALTHY_EXIT_AFTER_MS=180000
+UNHEALTHY_CHECK_INTERVAL_MS=5000
+```
+
+<Tip>
+If your gateway or API endpoint has longer cold-start times — for example, after a scheduled maintenance window — raise `UNHEALTHY_EXIT_AFTER_MS` to avoid unnecessary restarts during recovery.
+</Tip>
+
+## Sentry integration
+
+Vinto supports optional error reporting via Sentry. When `SENTRY_DSN` is set, Sentry is initialised during bootstrap before any other subsystem starts, so early startup errors are captured.
+
+```env
+SENTRY_DSN=https://your-key@o0.ingest.sentry.io/0000000
+SENTRY_ENVIRONMENT=production
+```
+
+| Variable | Notes |
+|---|---|
+| `SENTRY_DSN` | Your project's DSN from the Sentry dashboard. Leave unset to disable Sentry entirely. |
+| `SENTRY_ENVIRONMENT` | Tag sent with every event. Use `production`, `staging`, or a custom value to filter events by environment in Sentry. |
+
+Vinto flushes the Sentry client during graceful shutdown, so in-flight events are not dropped when the process exits normally.
+
+## Memory watchdog
+
+`MEMORY_RSS_EXIT_MB` sets a hard RSS ceiling. When the process RSS exceeds this value, the bot exits with code `1` so your process supervisor can restart it before native memory growth becomes unrecoverable.
+
+```env
+# Exit if RSS exceeds 1.5 GB. Set to 0 to disable.
+MEMORY_RSS_EXIT_MB=1536
+```
+
+Set this value above the expected steady-state RSS of your deployment — with some headroom for spikes — rather than at the expected floor. Check `MEMORY_TELEMETRY_INTERVAL_MS` and `MEMORY_TELEMETRY_LOG_INTERVAL_MS` to tune how often memory stats are sampled and written to logs.
+
+<Warning>
+`MONITORING_HOST=0.0.0.0` binds the monitoring server to all network interfaces. In untrusted network environments, restrict this to a loopback or private interface (for example `127.0.0.1`) or place the port behind a firewall, because the metrics endpoint exposes internal runtime counters without authentication.
+</Warning>

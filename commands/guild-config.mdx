@@ -1,0 +1,49 @@
+---
+title: "Vinto Music Bot guild configuration command reference"
+description: "Configure Vinto's per-guild behavior: prefix, DJ roles, volume defaults, minimal mode, music logging, vote-skip thresholds, 24/7 mode, and deduplication."
+---
+
+Guild configuration commands control how Vinto behaves in a specific server. Most require the **Manage Server** permission unless otherwise noted. Settings are stored in MongoDB and persist across restarts.
+
+<Warning>
+Changing the `prefix` command affects **all users** in the guild immediately. Anyone still typing with the old prefix will not be recognized until they switch.
+</Warning>
+
+## Command reference
+
+| Command | Usage | Permissions | Description |
+|---------|-------|-------------|-------------|
+| `prefix` | `prefix [newPrefix]` | Manage Server | Show or set the guild command prefix. Run without arguments to display the current prefix. |
+| `settings` | `settings` | None | Display a summary of all effective guild settings: prefix, dedupe, minimal mode, volume, 24/7 state, vote-skip config, DJ roles, and log channel. Aliases: `cfg`, `config`. |
+| `minimalmode` | `minimalmode [on\|off]` | Manage Server | Toggle compact plain-text replies instead of rich embeds. Reduces visual noise in busy channels. Alias: `minimal`. |
+| `volumedefault` | `volumedefault [0-200]` | Manage Server | Show or set the default volume for all new playback sessions in this guild. Does not affect currently active sessions. Aliases: `volcfg`, `defaultvolume`. |
+| `djrole` | `djrole [add\|remove\|clear\|list] [@role\|roleId]` | Manage Server | Configure which roles have DJ access for control commands (skip, pause, volume, etc.). When no DJ roles are set, everyone can control playback. Aliases: `dj`. |
+| `musiclog` | `musiclog [off\|#channel\|channelId]` | Manage Server | Designate a text channel for music event logs (track starts, stops, errors). Use `off` to send events to the active command channel. Alias: `logchannel`. |
+| `voteskipcfg` | `voteskipcfg [ratio <0..1>\|min <number>]` | Manage Server | Configure vote-skip thresholds. `ratio` sets the fraction of listeners required (e.g. `0.5` for 50%). `min` sets the minimum number of votes needed regardless of ratio. Alias: `vscfg`. |
+| `247` | `247 [on\|off]` | Manage Server | Toggle 24/7 mode for your **current voice channel**. When on, Vinto stays in the channel even when it is empty. Alias: `stay`. |
+| `dedupe` | `dedupe [on\|off]` | Manage Server | Enable or disable duplicate track prevention when adding to the queue. When on, tracks already in the queue are silently skipped. |
+
+## DJ role behavior
+
+When at least one DJ role is configured via `djrole add`, the following commands become restricted to users who hold a DJ role (or have Manage Server):
+
+- `skip`, `pause`, `resume`, `seek`, `previous`, `replay`
+- `remove`, `clear`, `shuffle`, `loop`
+- `volume`, `filter`, `eq`, `tempo`, `pitch`
+- `leave`
+
+Users without a DJ role can still use `skip`, which falls back to the vote-skip path.
+
+<Note>
+`247` is **voice-channel-scoped**, not guild-wide. The setting applies only to the specific voice channel you are in when you run the command. Different voice channels in the same guild can have different 24/7 states.
+</Note>
+
+## Viewing current settings
+
+Run `settings` (or `cfg`) at any time to see a snapshot of the guild's configuration:
+
+```
+!settings
+```
+
+The output includes: current prefix, dedupe state, minimal mode, default volume, 24/7 state for the active channel, vote-skip ratio and minimum votes, configured DJ roles, and the music log channel.

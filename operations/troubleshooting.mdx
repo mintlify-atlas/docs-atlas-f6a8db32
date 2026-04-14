@@ -1,0 +1,157 @@
+---
+title: "Troubleshooting Vinto Music Bot issues"
+description: "Fix common Vinto issues: YouTube playback failures, gateway connection errors, voice audio problems, and container health check loops."
+---
+
+Most Vinto issues fall into a small number of categories: media extraction failures, connectivity problems between the bot and the Fluxer platform, voice pipeline misconfigurations, and missing provider credentials. Work through the relevant section below to isolate the root cause before filing a bug report.
+
+<AccordionGroup>
+  <Accordion title="YouTube playback fails">
+    YouTube playback depends on `ffmpeg` and `yt-dlp` being reachable and functional. The bot retries multiple `yt-dlp` client strategies automatically and can fall back to `play-dl`, so outright failures usually point to a host binary problem or provider-side bot detection.
+
+    **Check the host binaries first**
+
+    ```bash
+    ffmpeg -version
+    yt-dlp --version
+    ```
+
+    If either command is not found, install the missing binary or set `FFMPEG_BIN` / `YTDLP_BIN` to the absolute path.
+
+    **Handle YouTube bot detection**
+
+    If YouTube is returning bot-check errors, pass authenticated cookies to `yt-dlp`:
+
+    ```env
+    # Export cookies from a logged-in browser session:
+    YTDLP_COOKIES_FILE=/absolute/path/to/cookies.txt
+
+    # Or let yt-dlp extract them directly from an installed browser:
+    YTDLP_COOKIES_FROM_BROWSER=firefox
+    ```
+
+    **Try alternative YouTube client strategies**
+
+    If a specific extractor profile is unstable, override the client list:
+
+    ```env
+    YTDLP_YOUTUBE_CLIENT=ios,android,web
+    ```
+
+    <Tip>
+      `ENABLE_YOUTUBE_PREFETCHED_PLAYBACK=1` can reduce time-to-audio for direct YouTube video playback by prefetching the media URL before the normal playback call path. However, it trades some robustness for speed and is disabled by default.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="Commands fail but gateway connects">
+    A connected gateway does not guarantee that the Fluxer REST API is reachable. The bot needs REST access at runtime for most command operations — `GATEWAY_ONLY_MODE=1` only skips the startup REST health check and gateway discovery; it does not remove the runtime REST dependency.
+
+    **Check the following:**
+
+    1. Confirm `API_BASE` still points to the correct Fluxer REST endpoint (default: `https://api.fluxer.app/v1`).
+    2. Verify the bot token works against both the Fluxer Gateway and the REST API. A token that passes the gateway handshake may still fail REST requests if it is misconfigured or expired.
+    3. Check network egress rules. The container or host must be able to reach `api.fluxer.app` on port 443.
+
+    ```env
+    API_BASE=https://api.fluxer.app/v1
+    ```
+
+    <Note>
+      Setting `GATEWAY_ONLY_MODE=1` suppresses the startup connectivity check but does not make the bot function without REST access. Commands that rely on REST calls will continue to fail.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Voice joins but no audio">
+    Vinto uses the LiveKit-based PCM publisher in `src/voice/VoiceConnection.ts`. Audio problems are usually caused by a misconfigured voice environment on the Fluxer side, bandwidth constraints, or a stale restart-recovery snapshot.
+
+    **Steps to diagnose:**
+
+    1. Check the voice-side setup on Fluxer first — verify the bot has the correct voice permissions in the target channel.
+    2. If the audio stream starts and then drops, lower `VOICE_MAX_BITRATE`:
+       ```env
+       VOICE_MAX_BITRATE=96000
+       ```
+       The default is `192000` (192 kbps). Reduce this value if your voice environment is bandwidth-constrained.
+    3. If the bot joined after a restart, a stale restart-recovery snapshot may be replaying from an earlier position. Check logs for snapshot restoration messages and use `!replay` or re-queue the track if needed.
+
+    <Warning>
+      Do not set `VOICE_MAX_BITRATE` below the minimum your Fluxer voice environment supports, or audio will be rejected at the transport layer.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Container stays unhealthy">
+    Docker does not restart a container process because the health check failed. The container must actually exit for `restart: unless-stopped` to take effect.
+
+    **Why this happens:**
+
+    The Docker health check calls `/readyz` and marks the container unhealthy when it gets HTTP 503, but Docker takes no further action. The container just sits there in the `unhealthy` state.
+
+    **The fix:**
+
+    Keep `UNHEALTHY_EXIT_ENABLED=1`. When this is set, Vinto's internal watchdog exits the process with code `1` after remaining unhealthy for `UNHEALTHY_EXIT_AFTER_MS` milliseconds (default: 3 minutes), which triggers Docker to restart it.
+
+    ```env
+    UNHEALTHY_EXIT_ENABLED=1
+    UNHEALTHY_EXIT_AFTER_MS=180000
+    UNHEALTHY_CHECK_INTERVAL_MS=5000
+    ```
+
+    **Diagnose the underlying cause:**
+
+    An unhealthy state means the gateway or REST API is unreachable. Check:
+
+    - Network egress from the container to `gateway.fluxer.app` and `api.fluxer.app`.
+    - Whether the bot token is valid.
+    - Logs for gateway reconnection attempts and REST failures.
+
+    <Tip>
+      Scrape `/readyz` during an unhealthy period — the JSON body includes additional fields beyond `ok` that describe which subsystem is reporting unhealthy.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="Spotify URLs not resolving">
+    Spotify support in Vinto is metadata resolution only — it mirrors tracks to Deezer (when `DEEZER_ARL` is set) or to YouTube. All three Spotify credentials must be present together; setting only one or two of them is not supported and will leave Spotify import non-functional.
+
+    **Required variables (all three):**
+
+    ```env
+    SPOTIFY_CLIENT_ID=your_client_id
+    SPOTIFY_CLIENT_SECRET=your_client_secret
+    SPOTIFY_REFRESH_TOKEN=your_refresh_token
+    ```
+
+    To generate a refresh token, run:
+
+    ```bash
+    pnpm spotify:token
+    ```
+
+    The helper script walks you through the OAuth flow and prints the refresh token to copy into your `.env`.
+
+    <Note>
+      `SPOTIFY_MARKET` (default: `US`) controls the territory used for track metadata lookups. Set this to your primary user region if results seem incorrect for local releases.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Deezer not working as primary search">
+    Vinto prefers Deezer for plain-text `play` queries only when `DEEZER_ARL` is configured. Without it, text search falls back to YouTube regardless of the `ENABLE_DEEZER_IMPORT` flag.
+
+    **Set the Deezer ARL cookie:**
+
+    ```env
+    DEEZER_ARL=your_arl_cookie_value
+    ```
+
+    The ARL is a long-lived session token from the Deezer web app. Retrieve it from your browser's cookie storage after logging in to `deezer.com`.
+
+    Once `DEEZER_ARL` is set, Vinto also gains access to direct Deezer media URL resolution, which produces better audio quality than the YouTube mirror path. You can optionally specify the preferred format order:
+
+    ```env
+    DEEZER_TRACK_FORMATS=MP3_128,MP3_64
+    ```
+
+    <Warning>
+      ARL tokens expire when you log out or after a long period of inactivity. If Deezer playback stops working, regenerate the ARL from your browser and update the environment variable.
+    </Warning>
+  </Accordion>
+</AccordionGroup>

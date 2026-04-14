@@ -1,0 +1,92 @@
+{
+  "projectType": "saas",
+  "projectName": "Vinto Music Bot",
+  "projectDescription": "A self-hosted, production-grade music bot for Fluxer with resilient playback, persistent user data, and built-in operational monitoring.",
+  "theme": "palm",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "self-hosting"
+            ]
+          },
+          {
+            "group": "Commands",
+            "pages": [
+              "commands/playback",
+              "commands/library",
+              "commands/guild-config",
+              "commands/extended-features"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/providers",
+              "configuration/advanced"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/docker",
+              "deployment/coolify",
+              "deployment/requirements"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/monitoring",
+              "operations/troubleshooting",
+              "operations/architecture"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multi-source playback: YouTube, SoundCloud, Deezer, Audius, Spotify (metadata), Apple Music, Tidal, Bandcamp, and radio streams",
+    "Independent multi-voice playback sessions per guild with separate queues per voice channel",
+    "Persistent guild playlists, favorites, history, queue templates, and user taste signals via MongoDB",
+    "24/7 voice-channel-scoped mode with restart recovery and session snapshots",
+    "Built-in /healthz, /readyz, and Prometheus /metrics endpoints",
+    "Optional Sentry error reporting and runtime playback diagnostics",
+    "Resilient gateway with reconnect, heartbeat watchdogs, REST retry, and graceful shutdown",
+    "Docker and Coolify deployment support with bundled MongoDB"
+  ],
+  "publicApiSurface": [
+    "!play <query|url>",
+    "!playnext <query|url>",
+    "!search <query>",
+    "!skip / !voteskip",
+    "!queue [page]",
+    "!playlist <create|add|remove|show|list|delete|play>",
+    "!fav / !favs / !ufav / !favplay",
+    "!247",
+    "!settings",
+    "!djrole",
+    "!musiclog",
+    "!template",
+    "!recap",
+    "!charts",
+    "!mood",
+    "!party",
+    "!handoff",
+    "!import",
+    "GET /healthz",
+    "GET /readyz",
+    "GET /metrics"
+  ]
+}

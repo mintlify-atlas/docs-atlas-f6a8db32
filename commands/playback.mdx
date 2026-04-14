@@ -1,0 +1,104 @@
+---
+title: "Vinto Music Bot core playback commands full reference"
+description: "Reference for Vinto's playback commands: voice connection, queuing tracks, playback control, audio effects, radio streams, and queue management."
+---
+
+Vinto's playback commands cover everything from connecting to a voice channel through playing tracks, navigating the queue, applying audio effects, and tuning into radio streams. The default prefix is `!`, but guilds can change it with the `prefix` command.
+
+## Connection
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `join` | `join [#voice-channel]` | Join your current voice channel, or a specified channel. Alias: `summon`. |
+| `leave` | `leave` | Stop playback, clear the queue, and disconnect from voice. Aliases: `disconnect`, `dc`, `stop`. |
+
+## Playing tracks
+
+<Note>
+When resolving a plain-text query, `play` prefers Deezer when `DEEZER_ARL` is configured, then falls back to YouTube. Direct URLs (Spotify, Apple Music, Amazon Music, Tidal, Bandcamp, Audiomack, Mixcloud, JioSaavn) are mirrored through the same resolution chain.
+</Note>
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `play` | `play <query\|url>` | Queue a song or URL. Starts playback immediately if nothing is playing. Alias: `p`. |
+| `playnext` | `playnext <query\|url>` | Queue a song to play right after the current track. Aliases: `pn`, `next`. |
+| `search` | `search <query>` | Search YouTube and display the top results for selection. Alias: `find`. |
+| `pick` | `pick <index>` | Pick a result from your most recent `search` output. Alias: `choose`. |
+
+### Search and pick workflow
+
+<Steps>
+  <Step title="Run a search">
+    ```
+    !search lo-fi chill beats
+    ```
+    Vinto posts a numbered list of up to 10 results. The list expires after a configurable timeout (default `SEARCH_PICK_TIMEOUT_MS`).
+  </Step>
+  <Step title="Pick a result">
+    ```
+    !pick 3
+    ```
+    The selected track is added to the queue and playback starts if the bot is idle.
+  </Step>
+</Steps>
+
+## Playback control
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `skip` | `skip` | Skip the current track. DJ users skip immediately; non-DJs trigger a vote-skip. Alias: `s`. |
+| `voteskip` | `voteskip` | Show the current vote-skip progress without casting a new vote. Alias: `vs`. |
+| `pause` | `pause` | Pause playback. Requires DJ access. |
+| `resume` | `resume` | Resume paused playback. Requires DJ access. Alias: `unpause`. |
+| `seek` | `seek <time>` | Seek within the current track. Accepts seconds (`90`), `mm:ss` (`1:30`), or `hh:mm:ss`. Alias: `jump`. |
+
+<Tip>
+`voteskip` passes when the threshold set by `VOTE_SKIP_RATIO` (default `0.5`, i.e. 50% of listeners) **and** `VOTE_SKIP_MIN_VOTES` (default `2`) are both met. Admins can tune these per guild with the `voteskipcfg` command.
+</Tip>
+
+## Queue navigation
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `now` | `now` | Show the currently playing track with a progress bar, loop mode, volume, and queue depth. Aliases: `np`, `nowplaying`. |
+| `queue` | `queue [page]` | List pending tracks. Paginates automatically for large queues. Alias: `q`. |
+| `history` | `history [page]` | Show recently played tracks. Falls back to persistent MongoDB history when in-memory history is empty. Alias: `recent`. |
+| `previous` | `previous` | Re-queue the previously played track. Aliases: `prev`, `back`. |
+| `replay` | `replay` | Restart the current track. If nothing is playing, re-queues the last track from history. Alias: `restart`. |
+
+## Queue management
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `remove` | `remove <index>` | Remove a queued track by its position number from `queue`. Alias: `rm`. |
+| `clear` | `clear` | Remove all pending tracks from the queue. Alias: `cq`. |
+| `shuffle` | `shuffle` | Randomly reorder all pending tracks. Alias: `mix`. |
+| `loop` | `loop <off\|track\|queue>` | Set loop mode. `off` disables looping, `track` repeats the current track, `queue` loops through all tracks. Alias: `repeat`. |
+
+## Audio effects
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `volume` | `volume [0-200]` | Get or set the current volume percentage (0–200). Alias: `vol`. |
+| `filter` | `filter [off\|bassboost\|nightcore\|vaporwave\|8d\|soft\|karaoke\|radio]` | Apply an audio filter preset. Run `filter` without arguments to see available presets. Alias: `fx`. |
+| `eq` | `eq [flat\|pop\|rock\|edm\|vocal]` | Apply an EQ preset. Run `eq` without arguments to see available presets. |
+| `tempo` | `tempo <0.5-2.0>` | Adjust playback tempo as a ratio (e.g. `1.25` for 25% faster). |
+| `pitch` | `pitch <-12..12>` | Shift pitch in semitones. Range is −12 to +12. |
+| `effects` | `effects` | Show the current state of all audio effects: filter, EQ, tempo, and pitch. Alias: `fxstate`. |
+
+## Radio
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `radio` | `radio <station\|random\|url>` | Play a built-in or guild-saved radio station. Accepts a station name, index number, the keyword `random` (with optional filter), or a direct stream URL. |
+| `stations` | `stations [filter] [page]` | Browse all available built-in and guild-saved radio presets with optional keyword filtering. Alias: `radiolist`. |
+
+## Informational and utility
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `lyrics` | `lyrics [artist - title]` | Fetch lyrics for the current track, or for an explicit query. Paginates long lyrics. Alias: `ly`. |
+| `stats` | `stats` | Show runtime statistics: uptime, active guild sessions, total server count, and heap memory usage. |
+| `help` | `help [command\|page_number]` | Show usage for a specific command, or paginate through all commands. Alias: `h`. |
+| `support` | `support` | Get the support server invite link. Aliases: `discord`, `server`. |
+| `ping` | `ping` | Show round-trip latency and gateway heartbeat latency. |

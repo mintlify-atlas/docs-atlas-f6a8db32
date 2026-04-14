@@ -1,0 +1,56 @@
+---
+title: "Configuration overview for Vinto Music Bot"
+description: "Learn how Vinto Music Bot is configured through environment variables, from required credentials to runtime defaults, guild settings, and more."
+---
+
+Vinto Music Bot is configured entirely through environment variables. Copy `.env.example` to `.env` and fill in your values — `src/config.ts` is the authoritative parser that validates and applies every setting at startup. You only need two variables to get a working bot; everything else has a sensible default.
+
+<Note>
+  Most operators only need `BOT_TOKEN` and `MONGODB_URI` to get started. All other variables have safe defaults that work with the standard Fluxer deployment.
+</Note>
+
+## Required variables
+
+These two variables must be set. The bot will refuse to start if either is missing.
+
+| Variable | Description |
+|---|---|
+| `BOT_TOKEN` | Bot token used for REST and Gateway authentication. |
+| `MONGODB_URI` | MongoDB connection string (e.g., `mongodb://127.0.0.1:27017`). |
+
+## Core runtime variables
+
+These variables control how the bot connects to Fluxer and behaves at a process level. The defaults shown are the fallback values from `src/config.ts`.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PREFIX` | `!` | Default command prefix for new guilds. |
+| `LOG_LEVEL` | `info` | Logger verbosity level. |
+| `API_BASE` | `https://api.fluxer.app/v1` | Fluxer REST API base URL. Leave unchanged for standard deployments. |
+| `GATEWAY_URL` | `wss://gateway.fluxer.app` | Fluxer Gateway WebSocket URL. Leave unchanged for standard deployments. |
+| `GATEWAY_ONLY_MODE` | `0` | Set to `1` to skip the startup REST connectivity check and use the configured gateway directly. |
+| `ENABLE_EMBEDS` | `1` | Use rich embeds for replies where the platform supports them. |
+| `AUTO_GATEWAY_URL` | `1` | Resolve the gateway URL from the REST `/gateway` or `/gateway/bot` endpoint on startup. |
+| `ALLOW_DEFAULT_PREFIX_FALLBACK` | `0` | Allow falling back to the global default prefix when a guild's prefix is unknown. |
+
+## Guild defaults
+
+These variables set the out-of-the-box behavior for new guilds. Guild operators can override most of these at runtime through bot commands.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DEFAULT_DEDUPE_ENABLED` | `0` | Default queue deduplication state for new guilds. |
+| `DEFAULT_247_ENABLED` | `0` | Default 24/7 stay-in-voice state when no per-channel override is set. |
+| `VOTE_SKIP_RATIO` | `0.5` | Required fraction of active listeners needed for a vote-skip to pass. |
+| `VOTE_SKIP_MIN_VOTES` | `2` | Minimum number of votes required for a vote-skip, regardless of listener count. |
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Music provider credentials" icon="music" href="/configuration/providers">
+    Configure optional Spotify, Deezer, SoundCloud, and Tidal credentials to unlock full provider functionality.
+  </Card>
+  <Card title="Advanced configuration" icon="sliders" href="/configuration/advanced">
+    Tune playback limits, queue sizes, rate limiting, monitoring, and yt-dlp integration options.
+  </Card>
+</CardGroup>

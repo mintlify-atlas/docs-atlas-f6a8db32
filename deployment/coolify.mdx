@@ -1,0 +1,105 @@
+---
+title: "Deploy Vinto on Coolify"
+description: "Deploy Vinto Music Bot on Coolify using Docker Compose. Set BOT_TOKEN, expose port 9091 for monitoring, and let Coolify manage restarts automatically."
+---
+
+Coolify's Docker Compose deployment type works directly with Vinto's included `docker-compose.yml`. Coolify handles container lifecycle, environment injection, and restarts, so you can deploy and manage the bot entirely from the Coolify dashboard without touching the host machine directly.
+
+## Prerequisites
+
+- A Coolify instance (self-hosted or Coolify Cloud)
+- A Git repository containing the Vinto Music Bot source (fork or mirror)
+- A valid Fluxer bot token
+
+## Deployment steps
+
+<Steps>
+  <Step title="Create a new resource">
+    In your Coolify dashboard, go to your project and click **Add Resource**. Choose **Docker Compose** as the resource type.
+  </Step>
+
+  <Step title="Connect your repository">
+    Select your Git source (GitHub, GitLab, Gitea, or a custom remote) and point Coolify at the Vinto repository. Coolify will detect `docker-compose.yml` automatically at the repository root.
+  </Step>
+
+  <Step title="Set BOT_TOKEN in the environment panel">
+    Navigate to the **Environment Variables** section of the resource. Add the following variable:
+
+    ```env
+    BOT_TOKEN=your_fluxer_bot_token_here
+    ```
+
+    This is the only variable required for a default deployment. All other values fall back to the defaults defined in `docker-compose.yml`.
+
+    <Note>
+      Leave `MONGODB_URI` unset. When `MONGODB_URI` is absent, the Compose file defaults to `mongodb://mongo:27017`, which routes the bot to the bundled `mongo` service included in `docker-compose.yml`.
+    </Note>
+  </Step>
+
+  <Step title="Expose port 9091">
+    In the **Ports** or **Network** settings, expose port `9091` so Coolify and external monitors can reach the bot's health and metrics endpoints:
+
+    | Endpoint | Purpose |
+    |---|---|
+    | `/healthz` | Liveness check |
+    | `/readyz` | Readiness check (used by the Docker health check) |
+    | `/metrics` | Prometheus-compatible telemetry |
+
+    Coolify can use `/readyz` as a health check URL to determine when deployments have succeeded.
+  </Step>
+
+  <Step title="Add optional provider secrets">
+    If you want Spotify URL resolution, Deezer direct streaming, or Sentry error reporting, add any of the following in the environment panel:
+
+    | Variable | Purpose |
+    |---|---|
+    | `SPOTIFY_CLIENT_ID` | Spotify metadata resolution |
+    | `SPOTIFY_CLIENT_SECRET` | Spotify metadata resolution |
+    | `SPOTIFY_REFRESH_TOKEN` | Spotify metadata resolution |
+    | `DEEZER_ARL` | Direct Deezer streaming and Deezer-first text search |
+    | `SENTRY_DSN` | Sentry error reporting |
+
+    All three Spotify variables must be set together for Spotify URL imports to work.
+  </Step>
+
+  <Step title="Deploy">
+    Click **Deploy**. Coolify builds the Docker image, starts the `app` and `mongo` containers, and begins health checking the bot on port `9091`. The first deploy takes a few minutes while the image is built.
+
+    Once the `/readyz` endpoint returns `200 OK`, the deployment is marked as healthy and the bot is online.
+  </Step>
+</Steps>
+
+## Restart policy
+
+The `docker-compose.yml` sets `restart: unless-stopped` on the `app` service. Coolify respects this policy and will automatically restart the container if the process exits.
+
+<Warning>
+  Keep `UNHEALTHY_EXIT_ENABLED=1` (the default) in your environment variables. Docker restarts a container only when the process exits — not when the health check alone is failing. With `UNHEALTHY_EXIT_ENABLED=1`, the bot exits with code `1` after staying unhealthy for `UNHEALTHY_EXIT_AFTER_MS` milliseconds (default: 3 minutes), which triggers the restart policy. If you set this to `0`, a stuck container will remain unhealthy indefinitely without restarting.
+</Warning>
+
+## Using an external MongoDB
+
+If you want to connect to MongoDB Atlas or another external instance instead of the bundled container, set `MONGODB_URI` explicitly in the environment panel:
+
+```env
+MONGODB_URI=mongodb://user:password@your-mongo-host:27017
+```
+
+When `MONGODB_URI` is set, the bot ignores the bundled `mongo` service.
+
+## Memory and performance tuning
+
+The bundled Compose file sets conservative defaults suitable for most hosts:
+
+| Variable | Compose default | Notes |
+|---|---|---|
+| `NODE_OPTIONS` | `--max-old-space-size=1024 --openssl-legacy-provider` | Caps V8 heap at 1 GB. Override in Coolify if your server has more RAM to spare. |
+| `MONGODB_MAX_POOL_SIZE` | `20` | Reduce on memory-constrained hosts. |
+| `MONGODB_MIN_POOL_SIZE` | `2` | Minimum kept-alive connections. |
+| `MEMORY_RSS_EXIT_MB` | `1536` | Process exits and restarts if RSS exceeds this value. Set to `0` to disable. |
+
+Override any of these in the Coolify environment panel to match your server's resources.
+
+<Tip>
+  `ffmpeg` and `yt-dlp` are pre-installed in the container image at `/usr/bin/ffmpeg` and `/usr/local/bin/yt-dlp`. You do not need to install anything on the Coolify host or configure `FFMPEG_BIN` / `YTDLP_BIN` for standard deployments.
+</Tip>

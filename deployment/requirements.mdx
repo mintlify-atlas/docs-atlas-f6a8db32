@@ -1,0 +1,132 @@
+---
+title: "System requirements for Vinto Music Bot"
+description: "Vinto requires Node.js 24+, MongoDB, and ffmpeg. yt-dlp is strongly recommended. Docker deployments include all system dependencies automatically."
+---
+
+Before running Vinto Music Bot, make sure your host satisfies the dependencies below. Docker deployments satisfy all system-level requirements automatically — the image installs `ffmpeg` and `yt-dlp` during the build stage, so only a bot token and MongoDB are needed.
+
+## Required dependencies
+
+| Dependency | Version / notes | Required |
+|---|---|---|
+| Node.js | `>= 24` | Yes |
+| MongoDB | Local instance or managed service (e.g. Atlas) | Yes |
+| `ffmpeg` | On `PATH`, or path set via `FFMPEG_BIN` | Yes |
+| `yt-dlp` | On `PATH`, or path set via `YTDLP_BIN` | Strongly recommended |
+
+<Note>
+  Docker and Docker Compose deployments pre-install `ffmpeg` and `yt-dlp` inside the container image. If you are deploying via Docker, skip the manual installation steps below.
+</Note>
+
+## Installing ffmpeg and yt-dlp
+
+<Tabs>
+  <Tab title="macOS">
+    Install both tools with [Homebrew](https://brew.sh):
+
+    ```bash
+    brew install ffmpeg yt-dlp
+    ```
+
+    Verify the installations:
+
+    ```bash
+    ffmpeg -version
+    yt-dlp --version
+    ```
+  </Tab>
+
+  <Tab title="Debian / Ubuntu">
+    Install `ffmpeg` from the system package manager and `yt-dlp` from its official binary release:
+
+    ```bash
+    sudo apt-get update
+    sudo apt-get install -y ffmpeg
+    ```
+
+    ```bash
+    sudo curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
+      -o /usr/local/bin/yt-dlp
+    sudo chmod 755 /usr/local/bin/yt-dlp
+    ```
+
+    Verify the installations:
+
+    ```bash
+    ffmpeg -version
+    yt-dlp --version
+    ```
+  </Tab>
+
+  <Tab title="Docker">
+    No action required. The Vinto Docker image installs `ffmpeg` via `apt` and downloads the latest `yt-dlp` Linux binary during the build stage:
+
+    ```dockerfile
+    RUN apt-get update \
+      && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
+      && curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
+           -o /usr/local/bin/yt-dlp \
+      && chmod 755 /usr/local/bin/yt-dlp
+    ```
+
+    Both binaries are available at their default paths inside the container:
+
+    - `ffmpeg` → `/usr/bin/ffmpeg`
+    - `yt-dlp` → `/usr/local/bin/yt-dlp`
+
+    The `docker-compose.yml` sets `FFMPEG_BIN` and `YTDLP_BIN` automatically. No additional configuration is needed.
+  </Tab>
+</Tabs>
+
+## Custom binary paths
+
+If `ffmpeg` or `yt-dlp` are not on `PATH`, point Vinto at their absolute paths via environment variables:
+
+```env
+FFMPEG_BIN=/opt/homebrew/bin/ffmpeg
+YTDLP_BIN=/opt/homebrew/bin/yt-dlp
+```
+
+## MongoDB connection
+
+Vinto requires a running MongoDB instance. Set `MONGODB_URI` in your `.env` file or environment:
+
+```env
+# Local instance
+MONGODB_URI=mongodb://127.0.0.1:27017
+
+# Managed instance (e.g. MongoDB Atlas)
+MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net/?retryWrites=true&w=majority
+```
+
+The database name defaults to `fluxer_music_bot`. Override it with `MONGODB_DB` if needed.
+
+<Note>
+  When deploying with Docker Compose and `MONGODB_URI` is unset, the bot automatically connects to the bundled `mongo` service at `mongodb://mongo:27017`. No MongoDB installation is needed on the host in this case.
+</Note>
+
+## yt-dlp and YouTube playback
+
+`yt-dlp` is not strictly required to start the bot, but it is strongly recommended. Without it, YouTube playback falls back to `play-dl`, which has reduced reliability and no support for advanced client strategies.
+
+With `yt-dlp` installed, the bot automatically retries multiple YouTube client strategies (`web`, `ios`, `android`) on failure, making playback significantly more resilient to YouTube-side changes.
+
+### Mitigating YouTube bot checks
+
+If YouTube returns bot-check errors (sign-in prompts, consent pages), export your browser cookies and configure one of the following:
+
+```env
+# Path to a Netscape-format cookies file
+YTDLP_COOKIES_FILE=/absolute/path/to/cookies.txt
+
+# Or export directly from a browser profile
+YTDLP_COOKIES_FROM_BROWSER=firefox
+```
+
+You can also tune the YouTube client profile used by yt-dlp:
+
+```env
+YTDLP_YOUTUBE_CLIENT=ios,android,web
+```
+
+The bot tries each client in order and falls back to the next on failure.

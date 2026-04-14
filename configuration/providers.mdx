@@ -1,0 +1,123 @@
+---
+title: "Music provider credentials for Vinto"
+description: "Configure optional Spotify, Deezer, SoundCloud, and Tidal credentials to unlock full metadata resolution and direct playback paths in Vinto Music Bot."
+---
+
+Most music sources work without any credentials — YouTube, SoundCloud (auto mode), Audius, and keyless URL imports from Bandcamp, Audiomack, Mixcloud, and JioSaavn all function out of the box. Provider credentials are optional, but some unlock full functionality: Deezer-first search and direct playback, Spotify metadata resolution, and explicit Tidal or SoundCloud client IDs.
+
+<Tabs>
+  <Tab title="Spotify">
+    Spotify support resolves track and playlist metadata from Spotify URLs. Playback itself is always mirrored to Deezer or YouTube — Spotify does not stream audio directly.
+
+    **Required variables (all three must be set together)**
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `SPOTIFY_CLIENT_ID` | empty | OAuth client ID from the Spotify developer dashboard. |
+    | `SPOTIFY_CLIENT_SECRET` | empty | OAuth client secret from the Spotify developer dashboard. |
+    | `SPOTIFY_REFRESH_TOKEN` | empty | Long-lived refresh token for the Spotify account. |
+
+    **Optional**
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `SPOTIFY_MARKET` | `US` | Two-letter ISO country code for market-aware metadata requests. |
+
+    <Warning>
+      Spotify credentials must all be set or all be left empty. Setting only one or two of `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, or `SPOTIFY_REFRESH_TOKEN` will cause the bot to fail at startup with a configuration error.
+    </Warning>
+
+    **Getting a Spotify refresh token**
+
+    The repository includes a helper script that runs a local OAuth flow and prints your refresh token:
+
+    ```bash
+    pnpm spotify:token
+    ```
+
+    The script uses `SPOTIFY_REDIRECT_URI` (default `http://127.0.0.1:9876/spotify/callback`) and `SPOTIFY_SCOPE` (default `user-read-email`). These values only apply to the helper script and are not used by the bot itself.
+  </Tab>
+
+  <Tab title="Deezer">
+    Without a Deezer ARL cookie, text search falls back to YouTube. With `DEEZER_ARL` set, Deezer becomes the preferred backend for both text search and direct audio playback.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `DEEZER_ARL` | empty | Optional Deezer ARL session cookie. Enables direct Deezer playback and Deezer-first text resolution. |
+    | `DEEZER_TRACK_FORMATS` | `MP3_128,MP3_64` | Comma-separated format preference order. Tried in order until a format is available for the track. |
+
+    **Allowed values for `DEEZER_TRACK_FORMATS`** (highest to lowest quality):
+
+    `FLAC`, `MP3_320`, `MP3_256`, `MP3_128`, `MP3_64`, `AAC_64`
+
+    Invalid entries in the list are silently ignored.
+
+    <Note>
+      `DEEZER_TRACK_FORMATS` is read directly by `MusicPlayer` rather than through `loadConfig()`. It takes effect without a full restart in some deployment configurations.
+    </Note>
+
+    **Behavior summary**
+
+    - Without `DEEZER_ARL`: Deezer URL imports still resolve metadata, but text search falls back to YouTube.
+    - With `DEEZER_ARL`: Deezer is preferred for text search and provides the direct audio playback path.
+  </Tab>
+
+  <Tab title="SoundCloud">
+    SoundCloud works out of the box in auto-client-ID mode. A fixed client ID is only needed if the auto-resolved ID causes reliability issues.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `SOUNDCLOUD_CLIENT_ID` | empty | Optional fixed SoundCloud client ID. Overrides auto-resolution when set. |
+    | `SOUNDCLOUD_AUTO_CLIENT_ID` | `1` | Auto-resolve a SoundCloud client ID via `play-dl` on startup. Set to `0` only if you are providing a fixed `SOUNDCLOUD_CLIENT_ID`. |
+
+    <Tip>
+      Leave both variables at their defaults unless you are experiencing SoundCloud resolution failures. The auto-resolved client ID is refreshed at startup.
+    </Tip>
+  </Tab>
+
+  <Tab title="Tidal">
+    Tidal support resolves track and album metadata from Tidal URLs. Like Spotify, audio playback is mirrored to Deezer first, then YouTube — Tidal does not stream directly.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `TIDAL_TOKEN` | empty | Optional Tidal client token. If empty, the bot attempts to bootstrap one from Tidal's public web assets. |
+    | `TIDAL_COUNTRY_CODE` | `US` | Two-letter ISO country code for Tidal metadata requests. |
+
+    <Note>
+      Leaving `TIDAL_TOKEN` empty is the recommended approach for most deployments. The bot performs a best-effort bootstrap of a public client token from Tidal's web app automatically.
+    </Note>
+  </Tab>
+
+  <Tab title="Other sources">
+    Several sources require no credentials and work automatically.
+
+    **Keyless URL imports (metadata only)**
+
+    These sources resolve metadata and mirror audio playback to Deezer first, with YouTube as fallback. No API keys or credentials are required.
+
+    | Source | Notes |
+    |---|---|
+    | Bandcamp | Track and album URLs. |
+    | Audiomack | Song URLs. |
+    | Mixcloud | Cloudcast and playlist-style URLs. |
+    | JioSaavn | Song and collection-style URLs. |
+
+    **Audius**
+
+    Audius supports direct audio playback with no credentials required.
+
+    **Radio now-playing recognition**
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `AUDD_API_TOKEN` | empty | Optional Audd token for radio now-playing recognition. Without it, radio station recognition is unavailable. |
+
+    ---
+
+    **Auth failure behavior**
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `STRICT_MEDIA_AUTH` | `0` | Set to `1` to treat provider authentication or bootstrap failures as fatal startup errors. Useful for catching misconfigured credentials early. |
+  </Tab>
+</Tabs>

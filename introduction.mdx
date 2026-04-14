@@ -1,0 +1,72 @@
+---
+title: "Vinto Music Bot: resilient self-hosted music for Fluxer"
+description: "Vinto is a self-hosted music bot for Fluxer with multi-source playback, persistent guild libraries, session recovery, and production-grade monitoring."
+---
+
+Vinto Music Bot is a production-minded, self-hosted music bot built exclusively for the [Fluxer](https://fluxer.app) platform. It handles the full lifecycle of voice-channel playback — queue management, multi-source resolution, persistent user libraries, and operational health checks — without requiring any hosted service. You run it on your own infrastructure with a Fluxer bot token and MongoDB.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Multi-source playback" icon="music">
+    Plays from YouTube, SoundCloud, Deezer, and Audius directly. Imports metadata from Spotify, Apple Music, Tidal, Bandcamp, Audiomack, Mixcloud, and JioSaavn, mirroring audio to Deezer or YouTube. Also supports live radio streams.
+  </Card>
+  <Card title="Per-channel sessions" icon="layer-group">
+    Each voice channel gets its own independent playback session and queue. A single guild can run up to five concurrent sessions simultaneously.
+  </Card>
+  <Card title="Persistent library" icon="database">
+    Guild playlists, per-user favorites, play history, queue templates, recap data, and lightweight user taste signals are all stored durably in MongoDB.
+  </Card>
+  <Card title="24/7 mode" icon="clock">
+    Voice-channel-scoped 24/7 mode stays connected indefinitely. Session snapshots are written periodically so playback resumes close to its last position after a bot restart.
+  </Card>
+  <Card title="Resilient gateway" icon="shield-halved">
+    Reconnects with exponential backoff, resumes gateway sessions where possible, runs heartbeat watchdogs, and retries REST requests on transient failures.
+  </Card>
+  <Card title="Production monitoring" icon="chart-line">
+    Built-in `/healthz`, `/readyz`, and Prometheus `/metrics` endpoints on port `9091`. Optional Sentry integration for error reporting.
+  </Card>
+</CardGroup>
+
+## Supported music sources
+
+Vinto resolves tracks from a wide range of sources without requiring credentials for most of them:
+
+| Source | Type | Notes |
+| --- | --- | --- |
+| YouTube | Direct playback | Requires `ffmpeg` and `yt-dlp`; multiple client strategies with `play-dl` fallback |
+| SoundCloud | Direct playback | Auto client ID discovery enabled by default |
+| Deezer | Direct playback | Best-effort direct streaming when `DEEZER_ARL` is configured |
+| Audius | Direct playback | No credentials required |
+| Radio streams | Live source | `m3u` and `pls` playlists supported; not seekable |
+| Spotify | Metadata import | Mirrors to Deezer or YouTube; requires `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REFRESH_TOKEN` |
+| Apple Music | Metadata import | No credentials required |
+| Tidal | Metadata import | Optional `TIDAL_TOKEN`; bot bootstraps one from Tidal web assets when absent |
+| Bandcamp | Metadata import | No credentials required |
+| Audiomack | Metadata import | No credentials required |
+| Mixcloud | Metadata import | No credentials required |
+| JioSaavn | Metadata import | No credentials required |
+
+## Architecture overview
+
+Vinto is structured as a set of clear runtime layers:
+
+- **Gateway** (`src/gateway.ts`): WebSocket lifecycle, heartbeat handling, reconnect and resume logic, voice state dispatch.
+- **REST client** (`src/rest.ts`): Authenticated HTTP client with retry, timeout, and rate-limit handling against the Fluxer REST API.
+- **Player** (`src/player/`): Queue model, resolver pipeline, `ffmpeg`/`yt-dlp` processing, playback control, and provider-specific source logic.
+- **Voice connection** (`src/voice/`): LiveKit-based PCM publishing into Fluxer voice channels.
+- **Storage** (`src/storage/`): MongoDB connectivity backing all persistent data — playlists, favorites, history, session snapshots, and guild configuration.
+- **Monitoring** (`src/monitoring/`): Health, readiness, Prometheus metrics, and optional Sentry integration.
+
+All defaults point at the official Fluxer endpoints (`https://api.fluxer.app/v1` and `wss://gateway.fluxer.app`), so most operators only need to supply a bot token and a MongoDB connection string.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get Vinto running in minutes with the minimum required configuration.
+  </Card>
+  <Card title="Self-hosting guide" icon="server" href="/self-hosting">
+    Understand setup options, recommended configurations, and Fluxer endpoint defaults.
+  </Card>
+</CardGroup>

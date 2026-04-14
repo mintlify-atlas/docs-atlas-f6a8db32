@@ -1,0 +1,102 @@
+---
+title: "Advanced runtime configuration options"
+description: "Tune Vinto Music Bot's playback limits, queue sizes, command rate limiting, monitoring endpoints, yt-dlp integration, and memory watchdog behavior."
+---
+
+Advanced configuration covers the operational details that matter once you move beyond a basic deployment: how large queues and playlists can grow, how aggressively commands are rate-limited, which yt-dlp options apply to YouTube playback, and what health checks and error reporting are active. All variables have defaults that work for a standard self-hosted setup — only change these if you have a specific reason to.
+
+<AccordionGroup>
+  <Accordion title="Playback and queue limits">
+    These variables control the size and behavior of queues, playlists, saved data, and audio sessions. Lowering limits reduces memory pressure on constrained hosts.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `MAX_QUEUE_SIZE` | `100` | Maximum pending track count per voice-channel session. |
+    | `MAX_PLAYLIST_TRACKS` | `25` | Maximum tracks pulled from a single external playlist or import. |
+    | `MAX_SAVED_PLAYLISTS_PER_GUILD` | `100` | Maximum number of persisted guild playlists. |
+    | `MAX_SAVED_TRACKS_PER_PLAYLIST` | `500` | Maximum tracks per saved playlist or queue template. |
+    | `MAX_FAVORITES_PER_USER` | `500` | Maximum favorites per user account. |
+    | `PERSISTENT_HISTORY_SIZE` | `200` | Maximum stored guild playback history entries. |
+    | `MAX_CONCURRENT_VOICE_CHANNELS_PER_GUILD` | `5` | Maximum simultaneously active voice-channel sessions per guild. New sessions above this limit are rejected. |
+    | `SESSION_IDLE_MS` | `300000` | Idle timeout in milliseconds before disconnecting a non-24/7 session (default: 5 minutes). |
+    | `DEFAULT_VOLUME_PERCENT` | `100` | Initial playback volume for new sessions. |
+    | `MIN_VOLUME_PERCENT` | `0` | Lower bound for the volume command. |
+    | `MAX_VOLUME_PERCENT` | `200` | Upper bound for the volume command. |
+    | `VOICE_MAX_BITRATE` | `192000` | Maximum outbound voice track bitrate in bps. Lower this on multi-stream hosts to reduce CPU and network pressure. |
+
+    <Note>
+      `MIN_VOLUME_PERCENT` must not exceed `MAX_VOLUME_PERCENT`, and `DEFAULT_VOLUME_PERCENT` must fall within those bounds. The bot will throw a `ConfigurationError` at startup if these constraints are violated.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Command rate limits">
+    Rate limiting applies independently per user and per guild. Commands that exceed a window's limit are silently dropped. You can exempt specific commands from limiting entirely.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `COMMAND_RATE_LIMIT_ENABLED` | `1` | Enable command rate limiting. Set to `0` to disable entirely. |
+    | `COMMAND_USER_WINDOW_MS` | `10000` | Per-user rate-limit window in milliseconds. |
+    | `COMMAND_USER_MAX` | `8` | Maximum commands allowed per user within the window. |
+    | `COMMAND_GUILD_WINDOW_MS` | `10000` | Per-guild rate-limit window in milliseconds. |
+    | `COMMAND_GUILD_MAX` | `40` | Maximum commands allowed per guild within the window. |
+    | `COMMAND_RATE_LIMIT_BYPASS` | `help,ping` | Comma-separated command names that bypass all rate limits. |
+  </Accordion>
+
+  <Accordion title="yt-dlp and binary options">
+    These variables configure the `ffmpeg` and `yt-dlp` binaries used for audio extraction and YouTube playback. Most operators can leave binary paths unset — the bot auto-detects them from `PATH`.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `FFMPEG_BIN` | auto | Override the `ffmpeg` binary path. Leave unset to use the system `PATH`. |
+    | `YTDLP_BIN` | auto | Override the `yt-dlp` binary path. Leave unset to use the system `PATH`. |
+    | `YTDLP_COOKIES_FILE` | empty | Absolute path to a cookies file for YouTube bot-check mitigation (e.g., `/etc/vinto/cookies.txt`). |
+    | `YTDLP_COOKIES_FROM_BROWSER` | empty | Import cookies from a local browser profile (e.g., `firefox`). |
+    | `YTDLP_YOUTUBE_CLIENT` | empty | Comma-separated YouTube extractor client strategy list. Tried in order before fallback (e.g., `ios,android,web`). |
+    | `YTDLP_EXTRA_ARGS` | empty | Comma-separated extra arguments forwarded to every `yt-dlp` invocation (e.g., `--geo-bypass,--force-ipv4`). |
+    | `YOUTUBE_PLAYLIST_RESOLVER` | `ytdlp` | Playlist resolver backend. Accepted values: `ytdlp`, `playdl`, `auto`. |
+    | `ENABLE_YOUTUBE_PREFETCHED_PLAYBACK` | `0` | Set to `1` to opportunistically prefetch a direct YouTube stream URL before the normal playback path. Can lower startup latency but is less robust. |
+    | `ENABLE_YT_SEARCH` | `1` | Enable text search resolution through YouTube fallback paths. |
+    | `ENABLE_YT_PLAYBACK` | `1` | Enable YouTube audio playback paths entirely. |
+    | `ENABLE_SPOTIFY_IMPORT` | `1` | Enable Spotify URL metadata resolution and playback mirroring. |
+    | `ENABLE_DEEZER_IMPORT` | `1` | Enable Deezer URL ingestion. |
+    | `ENABLE_TIDAL_IMPORT` | `1` | Enable Tidal URL metadata resolution and Deezer-first/YouTube fallback mirroring. |
+
+    <Tip>
+      If YouTube is returning bot-check errors, try setting `YTDLP_COOKIES_FILE` to a cookies export from a logged-in browser session, or set `YTDLP_YOUTUBE_CLIENT=ios,android,web` to rotate through different client profiles.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="Monitoring and error reporting">
+    Vinto exposes a lightweight HTTP monitoring server and integrates with Sentry for error reporting. The unhealthy-exit mechanism enables Docker restart policies to recover a stuck process automatically.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `MONITORING_ENABLED` | `1` | Start the monitoring HTTP server on startup. |
+    | `MONITORING_HOST` | `0.0.0.0` | Bind address for the monitoring server. Restrict this in untrusted network environments. |
+    | `MONITORING_PORT` | `9091` | Port for the monitoring server. |
+    | `UNHEALTHY_EXIT_ENABLED` | `1` | Exit the process when `/readyz` stays unhealthy long enough for a supervisor to restart it. |
+    | `UNHEALTHY_EXIT_AFTER_MS` | `180000` | How long `/readyz` may stay unhealthy before the process exits with code `1` (default: 3 minutes). |
+    | `UNHEALTHY_CHECK_INTERVAL_MS` | `5000` | How often the runtime checks whether the unhealthy threshold has been exceeded (in milliseconds). |
+    | `SENTRY_DSN` | empty | Optional Sentry DSN for error reporting. Leave empty to disable Sentry. |
+    | `SENTRY_ENVIRONMENT` | `production` | Sentry environment label attached to all reported events. |
+    | `MEMORY_RSS_EXIT_MB` | `0` | RSS memory watchdog threshold in MB. When greater than `0`, the process exits with code `1` after repeated over-threshold samples so a supervisor can restart it. `0` disables the watchdog. |
+
+    <Warning>
+      `MONITORING_HOST=0.0.0.0` exposes the monitoring endpoint on all network interfaces. In environments where the host is publicly reachable, restrict this to a loopback or internal interface (e.g., `127.0.0.1`).
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Session snapshots">
+    Session snapshots persist the current queue and playback state so the bot can resume after a restart. These variables control how frequently snapshots are written and how much data each snapshot holds.
+
+    | Variable | Default | Notes |
+    |---|---|---|
+    | `SESSION_SNAPSHOT_MIN_WRITE_INTERVAL_MS` | `10000` | Minimum time between persisted snapshot writes for the same voice-channel session (in milliseconds). Prevents excessive write frequency during active playback. |
+    | `SESSION_SNAPSHOT_FLUSH_INTERVAL_MS` | `30000` | Background flush interval for dirty session snapshots (in milliseconds). |
+    | `SESSION_SNAPSHOT_MAX_PENDING_TRACKS` | `25` | Maximum queued tracks copied into each persisted snapshot. Lower this value on memory-constrained hosts to reduce periodic clone and write overhead. |
+
+    <Note>
+      Only sessions with 24/7 mode enabled are guaranteed to resume across restarts. Non-24/7 sessions still write restart-recovery snapshots, but empty non-24/7 sessions are not persisted.
+    </Note>
+  </Accordion>
+</AccordionGroup>

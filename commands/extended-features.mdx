@@ -1,0 +1,310 @@
+---
+title: "Vinto Music Bot extended feature commands reference"
+description: "Advanced Vinto commands: mood presets, queue templates, playlist import, party mode, social signals, webhooks, queue guard, and owner-only diagnostics."
+---
+
+Vinto's extended feature set goes beyond basic playback to include mood-based audio presets, reusable queue templates, a collaborative party mode, social listening signals, and operator-level diagnostics. These commands are grouped below by function.
+
+<Note>
+`diag` and `eval` are restricted to the user whose ID matches `BOT_OWNER_USER_ID` in the bot's environment. They will return an error for all other users regardless of server permissions.
+</Note>
+
+## Social and listening signals
+
+<AccordionGroup>
+
+  <Accordion title="reputation — view user reputation score">
+
+    **Usage:** `reputation [@user|id]`
+
+    **Alias:** `rep`
+
+    Display a user's reputation score in the guild, derived from their play count, skip count, and favorites. Omit the user argument to see your own score.
+
+    ```
+    !reputation
+    !reputation @someone
+    ```
+
+  </Accordion>
+
+  <Accordion title="taste — view music taste profile">
+
+    **Usage:** `taste [@user|id]`
+
+    Display the top taste terms inferred from a user's playback signals (track titles, artists, sources). Omit the user to see your own profile.
+
+    ```
+    !taste
+    !taste @someone
+    ```
+
+  </Accordion>
+
+  <Accordion title="charts — guild music charts">
+
+    **Usage:** `charts [days]`
+
+    Show the top played tracks in the guild over the specified number of days (default 7). Useful for seeing what the server has been listening to most.
+
+    ```
+    !charts
+    !charts 30
+    ```
+
+  </Accordion>
+
+  <Accordion title="recap — weekly listening recap">
+
+    **Usage:** `recap <show|set #channel|off|now>`
+
+    Configure and preview the guild's weekly listening recap. The recap includes total plays, top tracks, and top requesters.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `show` | Display the current recap channel and the last time a recap was sent. |
+    | `now` | Preview a recap for the last 7 days immediately without waiting for the scheduled run. |
+    | `set #channel` | Set the channel where weekly recaps are automatically posted. Requires Manage Server. |
+    | `off` | Disable automatic weekly recaps. Requires Manage Server. |
+
+    ```
+    !recap now
+    !recap set #music-recap
+    !recap off
+    ```
+
+  </Accordion>
+
+  <Accordion title="party — collaborative party battle mode">
+
+    **Usage:** `party <start|join|vote|status|end> ...`
+
+    Party mode creates a team-based scoring game alongside playback. Users join teams and vote to score points. Party state expires automatically after 12 hours.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `start` | Start a new party battle, resetting all teams and scores. |
+    | `join <a\|b>` | Join team A or B. Switching teams is allowed. |
+    | `vote <a\|b>` | Cast a point vote for a team. One vote per user per day window. |
+    | `status` | Show current scores and team sizes. |
+    | `end` | End the party battle and clear all state. |
+
+    ```
+    !party start
+    !party join a
+    !party vote a
+    !party status
+    !party end
+    ```
+
+  </Accordion>
+
+  <Accordion title="handoff — temporary DJ handoff">
+
+    **Usage:** `handoff <@user|id|off|show> [minutes]`
+
+    Temporarily grant DJ control to a specific user for a set duration (default 15 minutes). Requires Manage Server permission.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `@user [minutes]` | Hand off DJ controls to the specified user. |
+    | `show` | Show the currently active handoff and when it expires. |
+    | `off` | Cancel the active handoff immediately. |
+
+    ```
+    !handoff @someone 30
+    !handoff show
+    !handoff off
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Library tools
+
+<AccordionGroup>
+
+  <Accordion title="template — queue templates">
+
+    **Usage:** `template <save|play|list|show|delete> ...`
+
+    Save the current queue as a named template for quick replay later. Templates are stored per guild in MongoDB.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `list` | List all saved queue templates with track counts. |
+    | `save <name>` | Save the current queue (including the playing track) as a named template. Requires DJ access. |
+    | `show <name>` | Display the track list for a saved template. |
+    | `play <name>` | Queue all tracks from a template into the current session. |
+    | `delete <name>` | Delete a saved template. Requires Manage Server. |
+
+    ```
+    !template save friday night vibes
+    !template list
+    !template play friday night vibes
+    !template delete friday night vibes
+    ```
+
+  </Accordion>
+
+  <Accordion title="import — playlist import with conflict handling">
+
+    **Usage:** `import <preview|apply|cancel> ...`
+
+    Import an external playlist or URL into an existing queue template with a preview step that shows conflict counts before committing.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `preview <template> <query\|url>` | Resolve a query or URL and preview how many tracks conflict with an existing template. |
+    | `apply <append\|replace>` | Apply the pending import. `append` adds to existing tracks; `replace` overwrites them. |
+    | `cancel` | Discard the pending import without making changes. |
+
+    Pending imports expire after 15 minutes.
+
+    ```
+    !import preview my-template https://open.spotify.com/playlist/...
+    !import apply append
+    ```
+
+  </Accordion>
+
+  <Accordion title="voiceprofile — per-channel voice settings">
+
+    **Usage:** `voiceprofile <set|show|clear> [#channel] [mood]`
+
+    **Alias:** `vprofile`
+
+    Attach a mood preset to a specific voice channel so that Vinto automatically applies it whenever a session starts in that channel. Requires Manage Server for `set` and `clear`.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `show [#channel]` | Show the mood preset configured for a channel. Defaults to your current voice channel. |
+    | `set [#channel] <mood>` | Assign a mood preset to a channel. Mood must be one of: `chill`, `hype`, `retro`, `clean`, `radio`. |
+    | `clear [#channel]` | Remove the voice profile from a channel. |
+
+    ```
+    !voiceprofile set #lounge chill
+    !voiceprofile show #lounge
+    !voiceprofile clear #lounge
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Moderation and admin
+
+<AccordionGroup>
+
+  <Accordion title="mood — apply mood presets">
+
+    **Usage:** `mood <chill|hype|retro|clean|radio>`
+
+    Apply a bundled audio preset that sets filter, EQ, tempo, and pitch together. Requires DJ access.
+
+    | Preset | Filter | EQ | Tempo | Pitch |
+    |--------|--------|----|-------|-------|
+    | `chill` | soft | vocal | 0.95x | 0 |
+    | `hype` | bassboost | edm | 1.05x | 0 |
+    | `retro` | vaporwave | flat | 0.9x | −1 |
+    | `clean` | off | flat | 1.0x | 0 |
+    | `radio` | radio | rock | 1.0x | 0 |
+
+    ```
+    !mood chill
+    !mood hype
+    ```
+
+  </Accordion>
+
+  <Accordion title="queueguard — protect the queue">
+
+    **Usage:** `queueguard <show|on|off|maxperwindow <n>|window <n>|maxartiststreak <n>>`
+
+    Configure rules that restrict how many tracks a single user can add within a window and how many tracks by the same artist can appear in a row. `show` is public; all write operations require Manage Server.
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `show` | Display current queue guard settings. |
+    | `on` / `off` | Enable or disable queue guard enforcement. |
+    | `maxperwindow <n>` | Max tracks one user can add within the rolling window. |
+    | `window <n>` | Size of the rolling window (number of queue positions). |
+    | `maxartiststreak <n>` | Maximum consecutive tracks allowed from the same artist. |
+
+    ```
+    !queueguard on
+    !queueguard maxperwindow 3
+    !queueguard window 10
+    !queueguard maxartiststreak 2
+    ```
+
+  </Accordion>
+
+  <Accordion title="musicwebhook — music event webhook">
+
+    **Usage:** `musicwebhook <set <url>|off|show>`
+
+    **Alias:** `whmusic`
+
+    Send music events (track start, skip, errors) to a webhook URL. `show` is public; `set` and `off` require Manage Server.
+
+    ```
+    !musicwebhook show
+    !musicwebhook set https://discord.com/api/webhooks/...
+    !musicwebhook off
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Diagnostics (owner only)
+
+<AccordionGroup>
+
+  <Accordion title="diag — playback diagnostics snapshot">
+
+    **Usage:** `diag [now|last|track|cancel]`
+
+    **Alias:** `audiodiag`
+
+    Capture and display low-level playback diagnostics: PCM pace ratio, voice queue depth, backpressure waits, concealed frames, RTT, jitter, and output bitrate.
+
+    <Warning>
+    Restricted to the user whose ID matches `BOT_OWNER_USER_ID`. All other users receive an error.
+    </Warning>
+
+    | Subcommand | Description |
+    |------------|-------------|
+    | `now` | Capture and display a snapshot of the current playback session's diagnostics. Default when no subcommand is given. |
+    | `last` | Show the most recently captured snapshot without taking a new one. |
+    | `track` | Start a continuous per-track monitor that samples every second and posts a summary when the track ends. |
+    | `cancel` | Stop an active per-track monitor. |
+
+    ```
+    !diag now
+    !diag track
+    !diag cancel
+    !diag last
+    ```
+
+  </Accordion>
+
+  <Accordion title="eval — JavaScript evaluation">
+
+    **Usage:** `eval <code>`
+
+    Execute arbitrary JavaScript in the bot's runtime context. Output is automatically paginated for long results.
+
+    <Warning>
+    Hidden command. Restricted to `BOT_OWNER_USER_ID`. Use with extreme caution — there is no sandbox.
+    </Warning>
+
+    ```
+    !eval ctx.guildId
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
